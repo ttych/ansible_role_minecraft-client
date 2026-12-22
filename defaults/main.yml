@@ -3,7 +3,7 @@
 want_minecraft_client: no
 
 minecraft_client_debian_prereqs:
-  - libgdk-pixbuf-2.0-0
+  # - libgdk-pixbuf-2.0-0
   - gnome-keyring
   - libsecret-1-0
 minecraft_client_debian_package: https://launcher.mojang.com/download/Minecraft.deb

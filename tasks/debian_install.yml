@@ -4,9 +4,69 @@
   ansible.builtin.apt:
     name: "{{ minecraft_client_debian_prereqs }}"
 
+
+- name: get minecraft-launcher install status
+  ansible.builtin.command:
+    cmd: dpkg -s minecraft-launcher
+  failed_when: false
+  changed_when: false
+  register: t_minecraft_client_install_status
+
 - name: install minecraft client
-  ansible.builtin.apt:
-    deb: "{{ minecraft_client_debian_package }}"
+  when: t_minecraft_client_install_status.rc != 0
+  block:
+
+    - name: temp dir for minecraft client deb
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: minecraft
+      register: t_minecraft_client_tmpdir
+
+    - name: download minecraft client deb
+      ansible.builtin.get_url:
+        url: "{{ minecraft_client_debian_package }}"
+        dest: "{{ t_minecraft_client_tmpdir.path }}/Minecraft.deb"
+        mode: '0644'
+
+    - name: extract minecraft client deb
+      ansible.builtin.command:
+        cmd: "dpkg-deb -R Minecraft.deb extracted"
+        chdir: "{{ t_minecraft_client_tmpdir.path }}"
+      changed_when: true
+
+    - name: fix libgdk-pixbuf dependency name in control file
+      ansible.builtin.replace:
+        path: "{{ t_minecraft_client_tmpdir.path }}/extracted/DEBIAN/control"
+        regexp: 'libgdk-pixbuf2\.0-0'
+        replace: 'libgdk-pixbuf2.0-0 | libgdk-pixbuf-2.0-0'
+      register: t_minecraft_client_dependency_fixed
+
+    - name: rebuild minecraft client deb
+      when: t_minecraft_client_dependency_fixed is changed
+      block:
+
+        - name: rebuild minecraft client deb
+          ansible.builtin.command:
+            cmd: "dpkg-deb -b extracted Minecraft-fixed.deb"
+            chdir: "{{ t_minecraft_client_tmpdir.path }}"
+          changed_when: true
+
+        - name: install minecraft client client (fixed deb)
+          ansible.builtin.apt:
+            deb: "{{ t_minecraft_client_tmpdir.path }}/Minecraft-fixed.deb"
+
+    - name: install minecraft client (original deb if control already correct)
+      when: t_minecraft_client_dependency_fixed is not changed
+      ansible.builtin.apt:
+        deb: "{{ minecraft_tmpdir.path }}/Minecraft.deb"
+
+  always:
+
+    - name: cleanup temp dir for minecraft client deb
+      ansible.builtin.file:
+        path: "{{ t_minecraft_client_tmpdir.path }}"
+        state: absent
+
 
 - name: set minecraft_client_installed
   ansible.builtin.set_fact:
